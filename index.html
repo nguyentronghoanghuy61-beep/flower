@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bó hoa xanh</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  #hint{position:fixed;bottom:14px;width:100%;text-align:center;color:#8fb4e8;
+    font:13px system-ui,sans-serif;opacity:.6;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hint">Kéo để xoay · Chạm hai lần để xem lại</div>
+<script>
+'use strict';
+const TAU = Math.PI*2, GOLD = 2.399963;
+const rnd = (()=>{let s=7;return()=>(s=(s*16807)%2147483647)/2147483647})();
+const clamp=(v,a=0,b=1)=>v<a?a:v>b?b:v;
+const smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a));return t*t*(3-2*t)};
+const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+const norm=v=>{const l=Math.hypot(...v)||1;return[v[0]/l,v[1]/l,v[2]/l]};
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+
+/* ---------- kho điểm ---------- */
+const P=[];   // x,y,z,r,g,b,thời điểm hiện
+function add(p,c,t){P.push(p[0],p[1],p[2],c[0],c[1],c[2],t)}
+
+/* khung toạ độ của một bông: trục n hướng ra ngoài */
+function frame(n){
+  const u=norm(cross(Math.abs(n[1])>.9?[1,0,0]:[0,1,0],n));
+  return [u,cross(n,u),n];
+}
+const place=(o,f,x,y,h)=>[
+  o[0]+f[0][0]*x+f[1][0]*y+f[2][0]*h,
+  o[1]+f[0][1]*x+f[1][1]*y+f[2][1]*h,
+  o[2]+f[0][2]*x+f[1][2]*y+f[2][2]*h];
+
+/* cánh hoa: shape(s,u) trả về [bán kính, độ cao, góc, màu] */
+function petal(o,f,ns,nu,shape,t){
+  for(let i=0;i<ns;i++)for(let j=0;j<nu;j++){
+    const s=(i+rnd()*.7)/ns, u=(j+rnd()*.7)/nu*2-1;
+    const [r,h,a,c]=shape(s,u);
+    add(place(o,f,r*Math.cos(a),r*Math.sin(a),h),c,t+s*.5);
+  }
+}
+
+/* ---------- 1. Tulip: cốc 6 cánh ---------- */
+function tulip(o,n,t){
+  const f=frame(n), spin=rnd()*TAU;
+  const dark=rnd()<.5?[14,28,125]:[22,60,170], light=[75,145,250];
+  for(let k=0;k<6;k++){
+    const outer=k<3, a0=spin+k*TAU/3+(outer?0:TAU/6);
+    petal(o,f,34,24,(s,u)=>{
+      const w=Math.pow(Math.sin(Math.PI*clamp(s*.93+.02)),.55);
+      const r=(outer?1.06:.9)*(.04+.27*Math.sin(s*2.25));
+      const h=.62*s*(1-.16*u*u);
+      let c=mix(dark,light,smooth(.15,1,s)*.85+.15*Math.abs(u));
+      if(Math.abs(u)<.07) c=mix(c,[225,240,255],.35);
+      return [r,h,a0+u*w*1.0,c];
+    },t);
+  }
+}
+
+/* ---------- 2. Cẩm tú cầu: chùm cầu gồm nhiều hoa 4 cánh ---------- */
+function hydrangea(o,n,t){
+  const R=.42, f=frame(n), N=64;
+  const tones=[[45,85,215],[70,115,235],[105,95,220],[50,140,225]];
+  for(let i=0;i<N;i++){
+    const y=1-(i+.5)/N*1.35, q=Math.sqrt(1-y*y), a=i*GOLD;
+    const d=[q*Math.cos(a),q*Math.sin(a),y];
+    const c0=place(o,f,d[0]*R,d[1]*R,d[2]*R*.8);
+    const g=frame(norm([c0[0]-o[0],c0[1]-o[1],c0[2]-o[2]]));
+    const base=tones[(rnd()*tones.length)|0], spin=rnd()*TAU;
+    for(let k=0;k<4;k++) petal(c0,g,9,11,(s,u)=>{
+      const w=Math.sin(Math.PI*Math.pow(s,1.15)*.92+.12);
+      return [.135*s, .035*s*s+(rnd()-.5)*.006, spin+k*TAU/4+u*w*.78,
+              mix(base,[190,215,255],smooth(.45,1,1-s)*.5+.3*s*s*Math.abs(u))];
+    },t+i/N*.9);
+    add(place(c0,g,0,0,.025),[250,252,255],t+1);
+  }
+}
+
+/* ---------- hoa 5 cánh dùng cho thanh xà và lam tinh ---------- */
+function thanhXa(o,n,t,R){          // cánh tròn, gân giữa đậm, ống nhỏ
+  const f=frame(n), spin=rnd()*TAU;
+  for(let k=0;k<5;k++) petal(o,f,16,17,(s,u)=>{
+    const w=Math.sin(Math.PI*Math.pow(s,1.5)*.9+.08);
+    let c=mix([120,170,245],[215,236,255],s);
+    if(Math.abs(u)<.11) c=[60,100,205];
+    return [R*s*(1-.06*(Math.abs(u)<.15&&s>.9)), R*.16*s*s, spin+k*TAU/5+u*w*.66, c];
+  },t);
+  for(let i=0;i<40;i++){const a=rnd()*TAU,r=rnd()*R*.13;
+    add(place(o,f,r*Math.cos(a),r*Math.sin(a),R*.1),[60,55,150],t+.5)}
+}
+function lamTinh(o,n,t,R){          // ngôi sao nhọn, có vương miện ở tâm
+  const f=frame(n), spin=rnd()*TAU;
+  for(let k=0;k<5;k++) petal(o,f,18,13,(s,u)=>{
+    const w=s<.55?.35+.65*s/.55:Math.pow((1-s)/.45,.8);
+    const c=mix([10,70,215],[60,175,255],s*.8+.2*Math.abs(u));
+    return [R*s, R*.22*s*s+R*.05*Math.abs(u), spin+k*TAU/5+u*w*.56, c];
+  },t);
+  for(let k=0;k<5;k++) for(let i=0;i<22;i++){
+    const a=spin+(k+.5)*TAU/5+(rnd()-.5)*.5, r=R*(.08+rnd()*.14);
+    add(place(o,f,r*Math.cos(a),r*Math.sin(a),R*.14),[30,40,140],t+.5);
+  }
+  for(let i=0;i<25;i++){const a=rnd()*TAU,r=rnd()*R*.07;
+    add(place(o,f,r*Math.cos(a),r*Math.sin(a),R*.18),[235,245,255],t+.6)}
+}
+
+/* lá */
+function leaf(o,n,t){
+  const f=frame(n), a0=rnd()*TAU;
+  petal(o,f,30,14,(s,u)=>{
+    const w=Math.sin(Math.PI*s)*.32;
+    return [.72*s, .2*s-.12*s*s, a0+u*w, Math.abs(u)<.08?[110,160,120]:mix([18,62,48],[50,120,85],s)];
+  },t);
+}
+
+/* ---------- giấy gói, cán, nơ ---------- */
+function paper(layer){
+  const top=layer?.22:-.05, scale=layer?.96:1.04;
+  for(let i=0;i<150;i++)for(let j=0;j<330;j++){
+    const q=(i+rnd()*.6)/150, a=(j+rnd()*.6)/330*TAU;
+    const corner=Math.pow(Math.abs(Math.sin(a*(layer?3:2.5)+layer*1.3)),1.6);
+    const H=top+.38*corner;
+    const y=-1.55+(H+1.55)*q;
+    let r=(.24+1.5*Math.pow(q,1.05))*scale;
+    r*=1+.045*Math.sin(a*14+layer*2)*smooth(.05,.5,q)+.02*Math.sin(a*33)*q;
+    let tone=.45+.35*Math.sin(a*14+layer*2+1)*.5+.3*q;
+    let c=mix([38,66,135],[150,190,240],clamp(tone));
+    if(q>.975) c=[215,232,255];
+    add([r*Math.sin(a),y,r*Math.cos(a)],c,.2+q*1.6+layer*.15);
+  }
+}
+function base(){
+  for(let i=0;i<9000;i++){          // đuôi gói xoè
+    const q=rnd(), a=rnd()*TAU;
+    const r=(.24+.42*q)*(1+.09*Math.sin(a*11)*q);
+    add([r*Math.sin(a),-1.55-q*.62,r*Math.cos(a)],
+        mix([60,95,170],[165,200,245],.5+.5*Math.sin(a*11)),q*.3);
+  }
+  const white=[238,244,255], shade=[180,200,235];
+  for(let i=0;i<4500;i++){          // đai nơ
+    const a=rnd()*TAU, v=rnd();
+    add([.29*Math.sin(a),-1.62+v*.16,.29*Math.cos(a)],mix(shade,white,v),1.3+rnd()*.4);
+  }
+  for(const side of[-1,1]){
+    for(let i=0;i<2600;i++){        // vòng nơ
+      const a=rnd()*TAU, w=(rnd()-.5)*.13;
+      add([side*(.25+.23*Math.cos(a))+0,-1.54+.14*Math.sin(a)+w+side*.02,.33+.05*Math.cos(a)],
+          mix(shade,white,rnd()),1.5+rnd()*.4);
+    }
+    for(let i=0;i<1400;i++){        // dải ruy băng
+      const q=rnd(), w=(rnd()-.5)*.11;
+      add([side*(.05+.3*q)+w,-1.58-q*.62,.34+q*.3+.03*Math.sin(q*9)],mix(white,shade,q),1.7+q*.4);
+    }
+  }
+}
+
+/* ---------- xếp bó hoa ---------- */
+base(); paper(0); paper(1);
+const C=[0,.14,0], RAD=1.38;
+function spot(i,N,off){           // phân bố đều trên mái vòm
+  const y=1-(i+.5)/N*.86, q=Math.sqrt(1-y*y), a=i*GOLD+off;
+  const d=[q*Math.cos(a),y,q*Math.sin(a)];
+  return {d, p:r=>[C[0]+d[0]*r,C[1]+d[1]*r*.92,C[2]+d[2]*r]};
+}
+for(let i=0;i<34;i++){const s=spot(i,34,.9); leaf(s.p(.72),s.d,1.8+rnd())}
+const kinds=['T','H','L','T','X','H','L','T','X','L','H','X'];
+for(let i=0;i<30;i++){
+  const s=spot(i,30,0), k=kinds[i%kinds.length], t=2.4+i*.13;
+  if(k==='H') hydrangea(s.p(RAD-.34),s.d,t);
+  else if(k==='T') tulip(s.p(RAD-.3),norm([s.d[0],s.d[1]+.45,s.d[2]]),t);
+  else {
+    const g=frame(s.d), fn=k==='X'?thanhXa:lamTinh;
+    for(let m=0;m<5;m++){
+      const a=m*TAU/4+rnd(), r=m<4?.24:0;
+      fn(place(s.p(RAD-.04),g,r*Math.cos(a),r*Math.sin(a),m<4?-.04:.08),
+         norm([s.d[0]+(rnd()-.5)*.5,s.d[1]+(rnd()-.5)*.5,s.d[2]+(rnd()-.5)*.5]),t+m*.1,.215);
+    }
+  }
+}
+for(let i=0;i<110;i++){          // hoa nhỏ lấp khe
+  const s=spot(i,110,2.1);
+  (i%2?lamTinh:thanhXa)(s.p(RAD-.26+rnd()*.1),s.d,4+rnd()*2,.13);
+}
+const END=7;
+
+/* ---------- vẽ: bộ đệm điểm ảnh + z-buffer ---------- */
+const cv=document.getElementById('c'), cx=cv.getContext('2d');
+let W,H,img,buf,zb,S;
+function resize(){
+  const k=Math.min(1,700/Math.max(innerWidth,innerHeight));
+  W=cv.width=Math.max(1,innerWidth*k|0); H=cv.height=Math.max(1,innerHeight*k|0);
+  img=cx.createImageData(W,H); buf=new Uint32Array(img.data.buffer); zb=new Float32Array(W*H);
+  S=Math.min(W/4.1,H/4.9);
+}
+addEventListener('resize',resize); resize();
+
+let yaw=0, tilt=.52, drag=null, t0=null, last=0;
+cv.onpointerdown=e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)};
+cv.onpointerup=cv.onpointercancel=()=>drag=null;
+cv.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.008;
+  tilt=clamp(tilt+(e.clientY-drag[1])*.004,-.1,1.1);drag=[e.clientX,e.clientY]};
+cv.ondblclick=()=>t0=null;
+
+let cY,sY,cT,sT;
+function project(x,y,z){
+  const X=x*cY+z*sY, Z=-x*sY+z*cY, Y=y*cT-Z*sT, D=y*sT+Z*cT;
+  const k=S*6.5/(6.5-D);
+  return [W/2+X*k, H/2-(Y+.02)*k, D, k];
+}
+function dot(px,py,d,r,g,b,size){
+  px|=0;py|=0;
+  if(px<0||py<0||px+size>W||py+size>H)return;
+  const col=0xff000000|(b<<16)|(g<<8)|r;
+  for(let j=0;j<size;j++){let i=(py+j)*W+px;
+    for(let m=0;m<size;m++,i++) if(d>zb[i]){zb[i]=d;buf[i]=col}}
+}
+
+/* ---------- bướm ---------- */
+const wing=[];                      // nửa cánh phải: [x, z, màu]
+for(let i=0;i<3600;i++){
+  const fore=i%5<3, a=rnd()*TAU, q=Math.sqrt(rnd());
+  const x=(fore?.19:.13)+Math.cos(a)*q*(fore?.19:.13);
+  const z=(fore?.09:-.11)+Math.sin(a)*q*(fore?.12:.11)+(fore?x*.3:0);
+  let c=mix([40,90,255],[90,210,255],q);
+  if(q>.86) c=rnd()<.16?[235,250,255]:[8,16,60];
+  wing.push([x,z,c]);
+}
+const trails=[[],[]];
+function flight(t,i){
+  const w=(i?-.55:.68), a=t*w+i*2.6;
+  const R=(i?1.75:1.6)+.12*Math.sin(t*1.3+i);
+  return [R*Math.sin(a), (i?.35:1.15)+.4*Math.sin(t*.9+i*2)+.07*Math.sin(t*8), R*Math.cos(a)];
+}
+function butterfly(t,i){
+  const p=flight(t,i), q=flight(t+.05,i);
+  const fw=norm([q[0]-p[0],q[1]-p[1],q[2]-p[2]]);
+  const side=norm(cross(fw,[0,1,0])), up=cross(side,fw);
+  const flap=Math.sin(t*13+i*3)*.75+.25, c=Math.cos(flap), s=Math.sin(flap);
+  const sc=i?1:1.3;
+  const at=(x,y,z)=>project(p[0]+(side[0]*x+up[0]*y+fw[0]*z)*sc,
+                            p[1]+(side[1]*x+up[1]*y+fw[1]*z)*sc,
+                            p[2]+(side[2]*x+up[2]*y+fw[2]*z)*sc);
+  for(const [x,z,col] of wing) for(const m of[-1,1]){
+    const v=at(m*x*c, x*s, z); dot(v[0],v[1],v[2],col[0]|0,col[1]|0,col[2]|0,2);
+  }
+  for(let k=0;k<40;k++){const v=at(0,0,-.11+k/40*.24);dot(v[0],v[1],v[2]+.02,20,24,50,2)}
+  const tr=trails[i];
+  if(Math.random()<.9) tr.push([p[0]+(Math.random()-.5)*.14,p[1]+(Math.random()-.5)*.14,p[2]+(Math.random()-.5)*.14,t]);
+  while(tr.length&&t-tr[0][3]>1.3) tr.shift();
+  for(const d of tr){
+    const age=t-d[3], v=project(d[0],d[1]-age*.18,d[2]), f=1-age/1.3;
+    dot(v[0],v[1],v[2],150*f|0,200*f|0,255*f|0,1);
+  }
+}
+
+/* ---------- vòng lặp ---------- */
+function loop(ms){
+  if(t0===null){t0=ms;trails.forEach(a=>a.length=0)}
+  const t=(ms-t0)/1000, dt=Math.min(.05,(ms-last)/1000); last=ms;
+  if(!drag) yaw+=dt*.22;
+  cY=Math.cos(yaw);sY=Math.sin(yaw);cT=Math.cos(tilt);sT=Math.sin(tilt);
+  buf.fill(0xff000000); zb.fill(-1e9);
+  const size=Math.max(1,Math.round(S*.022)), done=t>END+1;
+  for(let i=0;i<P.length;i+=7){
+    let x=P[i],y=P[i+1],z=P[i+2], glow=0;
+    if(!done){
+      const age=t-P[i+6];
+      if(age<0)continue;
+      if(age<.7){                  // bay vào rồi đậu đúng chỗ
+        const e=Math.pow(1-age/.7,3), h=i*.013;
+        x+=Math.sin(h)*e*.5; y+=e*.35; z+=Math.cos(h*1.7)*e*.5; glow=e;
+      }
+    }
+    const v=project(x,y,z);
+    const light=clamp(.82+v[2]*.14,.55,1.08);
+    let r=P[i+3]*light,g=P[i+4]*light,b=P[i+5]*light;
+    if(glow){r+=(220-r)*glow;g+=(235-g)*glow;b+=(255-b)*glow}
+    dot(v[0],v[1],v[2],Math.min(255,r)|0,Math.min(255,g)|0,Math.min(255,b)|0,size);
+  }
+  butterfly(t,0); butterfly(t,1);
+  cx.putImageData(img,0,0);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
