@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Loves Me, Loves Me Not</title>
+<meta name="claude:search" content="A pixel art daisy petal game, loves me, loves me not, with a pink flower in a pot at sunset. Petals fall by themselves or when tapped, the last one always says loves me, and hearts float up. Chill lo-fi music plays after a tap.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  html,body{margin:0;height:100%;background:#1a1030;color:#fff3d6;font:14px system-ui,sans-serif}
+  body{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:100dvh}
+  canvas{image-rendering:pixelated;width:min(calc(100vw - 24px),calc((100dvh - 130px) * 180 / 220));aspect-ratio:180/220;border-radius:8px;cursor:pointer;touch-action:manipulation}
+  .bar{display:flex;gap:10px}
+  .from{align-self:flex-end;margin:0 14px 0 0;font:italic 14px Georgia,serif;color:#ff9ec2}
+  button{font:inherit;color:inherit;background:#47276a;border:1px solid #b4487a;border-radius:20px;padding:8px 16px;cursor:pointer}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" width="180" height="220" aria-label="Bông hoa, bấm để ngắt cánh"></canvas>
+<div class="bar">
+  <button id="music">♪ Bật nhạc</button>
+  <button id="again">↻ Ngắt lại</button>
+</div>
+<p class="from">from minh, to the person i love</p>
+<script>
+const W = 180, H = 220, CX = 90, CY = 96, SILL = 188;
+const cv = document.getElementById('c'), g = cv.getContext('2d');
+const img = g.createImageData(W, H), buf = new Uint32Array(img.data.buffer);
+const cache = {};
+const col = h => cache[h] ??= (0xff000000 | parseInt(h.slice(5,7),16) << 16 | parseInt(h.slice(3,5),16) << 8 | parseInt(h.slice(1,3),16)) >>> 0;
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+function put(x, y, c) { if (x >= 0 && x < W && y >= 0 && y < H) buf[y * W + x] = col(c); }
+function rect(x0, y0, x1, y1, c) {
+  const v = col(c);
+  for (let y = Math.max(y0, 0); y < Math.min(y1, H); y++)
+    for (let x = Math.max(x0, 0); x < Math.min(x1, W); x++) buf[y * W + x] = v;
+}
+function disc(cx, cy, r, c) {
+  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++)
+    if (x * x + y * y <= r * r) put(cx + x, cy + y, c);
+}
+
+/* ---------- chữ pixel ---------- */
+const FONT = {
+  L:'10000 10000 10000 10000 10000 10000 11111', O:'01110 10001 10001 10001 10001 10001 01110',
+  V:'10001 10001 10001 10001 10001 01010 00100', E:'11111 10000 10000 11110 10000 10000 11111',
+  S:'01111 10000 10000 01110 00001 00001 11110', M:'10001 11011 10101 10101 10001 10001 10001',
+  N:'10001 11001 11001 10101 10011 10011 10001', T:'11111 00100 00100 00100 00100 00100 00100'
+};
+function drawText(text, y, color) {
+  const x0 = (W - (text.length * 12 - 2)) >> 1;
+  for (const [off, c] of [[1, '#2a1538'], [0, color]])
+    [...text].forEach((ch, i) => (FONT[ch] || '').split(' ').forEach((row, ry) =>
+      [...row].forEach((bit, rx) => {
+        if (bit === '1') { const x = x0 + i * 12 + rx * 2 + off, yy = y + ry * 2 + off; rect(x, yy, x + 2, yy + 2, c); }
+      })));
+}
+
+/* ---------- cảnh ---------- */
+const BAYER = [[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]];
+let bg;
+function makeBackground() {
+  let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const ri = (a, b) => a + Math.floor(r() * (b - a + 1));
+  const sky = ['#2b1d4e','#47276a','#77357a','#b4487a','#e8716a','#ffac6b'];
+  for (let y = 0; y < SILL; y++) {
+    const t = Math.min(y / 165, .999) * (sky.length - 1), i = t | 0;
+    for (let x = 0; x < W; x++) put(x, y, sky[i + ((t - i) * 16 > BAYER[y % 4][x % 4] ? 1 : 0)]);
+  }
+  disc(140, 152, 17, '#ffd27a'); disc(140, 152, 13, '#ffe9a8');
+  for (const [cx, cy, n] of [[34,62,30],[146,84,24],[60,122,20]])
+    for (let i = -n; i < n; i++) {
+      const h = Math.floor(3 * (1 - (i / n) ** 2)) + (i % 7 === 0 ? 1 : 0);
+      rect(cx + i, cy - h, cx + i + 1, cy + 1, '#c96a8e');
+    }
+  for (let x = 0; x < W;) {
+    const bw = ri(11, 22), top = ri(148, 172);
+    rect(x, top, x + bw, SILL, '#3a2154');
+    for (let wy = top + 3; wy < SILL - 3; wy += 5)
+      for (let wx = x + 2; wx < x + bw - 2; wx += 4)
+        if (r() < .28) rect(wx, wy, wx + 2, wy + 2, '#ffcf6e');
+    x += bw + 1;
+  }
+  rect(0, SILL, W, H, '#8a5238'); rect(0, SILL, W, SILL + 2, '#d79a68');
+  rect(0, SILL + 11, W, SILL + 12, '#6b3c2a'); rect(0, SILL + 22, W, SILL + 23, '#6b3c2a');
+  for (let i = 0; i < 90; i++) { const x = ri(0, W - 1), y = ri(SILL + 3, H - 1); rect(x, y, x + ri(2, 6), y + 1, '#9d6244'); }
+  rect(0, 0, 5, SILL, '#4a2b2a'); rect(W - 5, 0, W, SILL, '#4a2b2a'); rect(0, 0, W, 4, '#4a2b2a');
+  bg = buf.slice();
+}
+function drawPlant() {
+  const bend = y => Math.round(3 * Math.sin((y - CY) / 72 * Math.PI));
+  for (let y = CY; y < 168; y++) { const sx = CX + bend(y); rect(sx - 1, y, sx + 2, y + 1, '#3f8a55'); put(sx - 1, y, '#63b36c'); }
+  for (const [side, ly] of [[-1,146],[1,133]]) {
+    const base = CX + bend(ly);
+    for (let i = 2; i < 22; i++) {
+      const h = Math.floor(5 * Math.sin(Math.PI * i / 22)), y = ly - Math.floor(i / 3), x = base + side * i;
+      rect(x, y - h, x + 1, y + 1, '#63b36c'); rect(x, y + 1, x + 1, y + h + 1, '#3f8a55');
+    }
+  }
+  for (let y = 168; y < SILL + 3; y++) {
+    const hw = 22 - ((y - 168) >> 2);
+    rect(CX - hw, y, CX + hw, y + 1, '#c8603f'); rect(CX + hw - 7, y, CX + hw, y + 1, '#a2462f'); rect(CX - hw + 3, y, CX - hw + 6, y + 1, '#e0815a');
+  }
+  rect(CX - 26, 163, CX + 26, 170, '#d9714c'); rect(CX - 26, 169, CX + 26, 171, '#8c3a28');
+}
+
+/* ---------- cánh hoa ---------- */
+function local(x, y, p) {
+  const ca = Math.cos(p.rot), sa = Math.sin(p.rot), dx = x - p.x, dy = y - p.y;
+  return [dx * ca + dy * sa, -dx * sa + dy * ca];
+}
+const halfW = (u, len, wid) => (u < 0 || u > len) ? -1 : wid * Math.sin(Math.PI * (.06 + .82 * u / len)) ** .8;
+function drawPetal(p) {
+  const wid = p.wid * p.flat, R = Math.floor(p.len) + 2, ox = p.x | 0, oy = p.y | 0;
+  for (let y = oy - R; y <= oy + R; y++) for (let x = ox - R; x <= ox + R; x++) {
+    const [u, v] = local(x, y, p), hw = halfW(u, p.len, wid), a = Math.abs(v);
+    if (hw < 0 || a > hw || (u > p.len - 4 && a < (u - p.len + 4) * .7)) continue;
+    put(x, y, (a > hw - 1 || u > p.len - 1) ? '#c2457e' : (a < .6 && u < p.len * .65) ? '#e56a9f' : v < 0 ? '#ffa8c9' : '#f788b4');
+  }
+}
+
+/* ---------- trò chơi ---------- */
+let petals, count, text, textAge, hearts, frame = 0, wait, endAge;
+function reset(n) {
+  n ||= [9, 11, 13][Math.random() * 3 | 0];   // luôn là số lẻ => cánh cuối là LOVES ME
+  const start = Math.random();
+  petals = Array.from({length: n}, (_, i) => {
+    const a = start + i * Math.PI * 2 / n;
+    return {state: 'on', rot: a, x: CX + 7 * Math.cos(a), y: CY + 7 * Math.sin(a), len: rnd(30, 34), wid: n < 12 ? 8.5 : 7, flat: 1};
+  });
+  count = 0; text = ''; textAge = 0; hearts = []; wait = 45; endAge = 0;
+}
+const left = () => petals.filter(p => p.state === 'on');
+function petalAt(x, y) {
+  return left().reverse().find(p => { const [u, v] = local(x, y, p); return Math.abs(v) <= halfW(u, p.len, p.wid) + 1; });
+}
+function pluck(p) {
+  if (!p) return;
+  const side = Math.cos(p.rot) >= 0 ? 1 : -1;
+  Object.assign(p, {state: 'fall', vx: side * rnd(.6, 2.2), vy: -1.1, spin: side * rnd(.03, .09), t: 0, floor: rnd(SILL + 5, H - 7)});
+  count++; text = count % 2 ? 'LOVES ME' : 'LOVES ME NOT'; textAge = 0; wait = 50;
+}
+function update() {
+  frame++; textAge++;
+  const rest = left();
+  if (rest.length && --wait <= 0) pluck(rest[Math.random() * rest.length | 0]);   // tự ngắt
+  for (const p of petals) {
+    if (p.state !== 'fall') continue;
+    p.t++; p.vy = Math.min(p.vy + .08, 1.1); p.vx *= .97;
+    p.x = Math.min(Math.max(p.x + p.vx + .6 * Math.sin(p.t * .15), 36), W - 36);
+    p.y += p.vy; p.rot += p.spin; p.flat = .45 + .55 * Math.abs(Math.cos(p.t * .12));
+    if (p.y >= p.floor) Object.assign(p, {state: 'down', y: p.floor, flat: .45, rot: rnd(-.2, .2) + (p.vx < 0 ? Math.PI : 0)});
+  }
+  if (!rest.length) {
+    if (frame % 4 === 0 && endAge < 160) hearts.push({x: CX + rnd(-18, 18), y: CY, v: rnd(.6, 1.3), k: rnd(0, 6)});
+    for (const h of hearts) { h.y -= h.v; h.x += .5 * Math.sin(frame * .1 + h.k); }
+    hearts = hearts.filter(h => h.y > 40);
+    if (++endAge > 270) reset();
+  }
+}
+const HEART = ['0110110','1111111','1111111','0111110','0011100','0001000'];
+function render() {
+  buf.set(bg);
+  for (let i = 0; i < 14; i++)
+    if (Math.sin(frame * .08 + i * 1.7) > .2) put((i * 53 + 11) % (W - 14) + 7, (i * 29) % 55 + 7, '#fff3d6');
+  drawPlant();
+  petals.filter(p => p.state === 'on').forEach(drawPetal);
+  disc(CX, CY, 11, '#8a4b1f'); disc(CX, CY, 9, '#f2a93b'); disc(CX - 2, CY - 2, 4, '#ffd166');
+  for (let dy = -7; dy < 8; dy += 3)
+    for (let dx = -7 + (dy & 1); dx < 8; dx += 3) if (dx * dx + dy * dy < 55) put(CX + dx, CY + dy, '#c9741f');
+  petals.filter(p => p.state !== 'on').forEach(drawPetal);
+  for (let i = 0; i < 5; i++)
+    if (Math.sin(frame * .07 + i * 2.3) > -.2)
+      put(Math.round(30 + i * 30 + 12 * Math.sin(frame * .02 + i * 2)), Math.round(140 + 16 * Math.sin(frame * .031 + i)), '#fff58a');
+  for (const h of hearts) HEART.forEach((row, dy) => [...row].forEach((b, dx) => {
+    if (b === '1') put((h.x | 0) + dx - 3, (h.y | 0) + dy - 3, '#ff5c8a');
+  }));
+  if (text) drawText(text, 18, textAge < 4 ? '#ffffff' : text === 'LOVES ME' ? '#ff9ec2' : '#9dbcff');
+  g.putImageData(img, 0, 0);
+}
+
+/* ---------- nhạc lo-fi tự soạn ---------- */
+const BEAT = 60 / 72;
+const CHORDS = [[53,57,60,64],[52,55,59,62],[50,53,57,60],[48,52,55,59]];
+const MELODY = [ // 8 ô nhịp, mỗi ô 8 nốt móc đơn; 0 = nghỉ
+  [76,0,0,72,0,0,69,0],[71,0,0,0,67,0,0,0],[69,0,72,0,74,0,0,0],[76,0,0,74,72,0,0,0],
+  [0,0,81,0,79,0,76,0],[74,0,0,0,71,0,74,0],[72,0,0,69,0,0,65,0],[67,0,0,0,0,0,0,0]];
+let ac, master, noise, step = 0, nextTime = 0, muted = false;
+const hz = m => 440 * 2 ** ((m - 69) / 12);
+function buildAudio(ctx) {
+  ac = ctx;
+  master = ac.createGain(); master.gain.value = .7;
+  const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+  const comp = ac.createDynamicsCompressor();
+  master.connect(lp).connect(comp).connect(ac.destination);
+  noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+function env(node, t, peak, attack, dur) {
+  const e = ac.createGain();
+  e.gain.setValueAtTime(.0001, t);
+  e.gain.exponentialRampToValueAtTime(peak, t + attack);
+  e.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  node.connect(e).connect(master);
+}
+function tone(type, freq, t, peak, attack, dur, detune = 0) {
+  const o = ac.createOscillator(); o.type = type; o.frequency.value = freq; o.detune.value = detune;
+  env(o, t, peak, attack, dur); o.start(t); o.stop(t + dur + .05);
+}
+function hiss(t, type, freq, peak, dur) {
+  const s = ac.createBufferSource(); s.buffer = noise;
+  const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+  s.connect(f); env(f, t, peak, .004, dur); s.start(t, Math.random() * .5); s.stop(t + dur + .05);
+}
+function playStep(i, t) {
+  const bar = Math.floor(i / 8), n = i % 8, chord = CHORDS[bar % 4];
+  if (n === 0) chord.forEach((m, k) => {
+    tone('triangle', hz(m), t + k * .03, .06, .03, BEAT * 3.8, -5);
+    tone('sine', hz(m), t + k * .03, .05, .03, BEAT * 3.8, 6);
+  });
+  if (n === 0 || n === 5) tone('sine', hz(chord[0] - 12), t, .2, .02, BEAT * 1.6);
+  if (n === 0 || n === 5) {                                   // trống trầm
+    const o = ac.createOscillator(); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(45, t + .12);
+    env(o, t, .35, .004, .22); o.start(t); o.stop(t + .3);
+  }
+  if (n === 2 || n === 6) hiss(t, 'bandpass', 1800, .12, .16);
+  hiss(t, 'highpass', 7000, n % 2 ? .02 : .035, .05);
+  if (Math.random() < .5) hiss(t + Math.random() * BEAT / 2, 'highpass', 3000, .03, .012); // tiếng đĩa than
+  const m = MELODY[bar % 8][n];
+  if (m) { tone('sine', hz(m), t, .11, .02, BEAT * 1.5); tone('sine', hz(m), t + BEAT * .75, .03, .02, BEAT); }
+}
+function schedule() {
+  while (nextTime < ac.currentTime + .25) {
+    playStep(step, nextTime);
+    nextTime += BEAT / 2 * (step % 2 ? .86 : 1.14);           // nhịp swing
+    step++;
+  }
+}
+
+/* ---------- điều khiển ---------- */
+const musicBtn = document.getElementById('music');
+const label = () => musicBtn.textContent = !ac || muted ? '♪ Bật nhạc' : '♪ Tắt nhạc';
+function startMusic() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  if (!ac) { buildAudio(new Ctx()); nextTime = ac.currentTime + .1; setInterval(schedule, 60); schedule(); }
+  ac.resume(); label();
+}
+musicBtn.onclick = () => {
+  if (!ac) return startMusic();
+  muted = !muted; master.gain.value = muted ? 0 : .7; ac.resume(); label();
+};
+document.getElementById('again').onclick = () => { startMusic(); reset(); };
+cv.addEventListener('click', e => {
+  startMusic();
+  if (!left().length) return reset();
+  const r = cv.getBoundingClientRect();
+  const hit = petalAt((e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height);
+  pluck(hit || left()[0]);
+});
+addEventListener('keydown', e => {
+  if (e.code !== 'Space' || e.target.tagName === 'BUTTON') return;
+  e.preventDefault(); startMusic();
+  left().length ? pluck(left()[Math.random() * left().length | 0]) : reset();
+});
+
+function start(saved) {
+  makeBackground(); reset(saved.n);
+  for (let i = 0; i < (saved.count || 0); i++) pluck(left()[0]);
+  window.claude?.hot?.snapshot?.(() => ({n: petals.length, count}));
+  let last = 0;
+  requestAnimationFrame(function loop(now) {
+    if (now - last >= 32) { last = now; update(); render(); }
+    requestAnimationFrame(loop);
+  });
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+</script>
+</body>
+</html>
